@@ -3,6 +3,8 @@ import { ASSET_CLASS } from '@/types';
 import { getAvailableQuantity, getHoldingsFromTransactions } from '@/features/portfolio/services/holdings';
 import { TRANSACTION_TYPE } from '@/features/portfolio/types';
 import type { Transaction } from '@/features/portfolio/types';
+import { sumRealizedByTicker } from '@/features/portfolio/hooks/useRealizedProfitByTicker';
+import { endOfYear } from '@/utils';
 
 function transaction(overrides: Partial<Transaction>): Transaction {
   return {
@@ -104,10 +106,79 @@ describe('getHoldingsFromTransactions', () => {
     expect(holdings.every((holding) => 'exchange' in holding && holding.exchange === 'B3')).toBe(true);
   });
 
+  describe('posição na data de corte', () => {
+    const until = endOfYear(2025);
+
+    it('venda e compra depois de 31/12 não contam', () => {
+      const transactions = [
+        transaction({ quantity: 100, pricePaid: 10, purchasedAt: '2025-03-01T10:00:00' }),
+        transaction({ type: TRANSACTION_TYPE.SELL, quantity: 60, purchasedAt: '2026-01-01T00:00:00' }),
+        transaction({ quantity: 100, pricePaid: 50, purchasedAt: '2026-02-01T10:00:00' }),
+      ];
+
+      expect(getHoldingsFromTransactions(transactions, { until })).toMatchObject([{ quantity: 100, averageCost: 10 }]);
+      expect(getHoldingsFromTransactions(transactions)[0].quantity).toBe(140);
+    });
+
+    it('31/12 às 23:59:59 ainda conta, inclusive com fração de segundo', () => {
+      const holdings = getHoldingsFromTransactions(
+        [
+          transaction({ quantity: 10, purchasedAt: '2025-12-31T23:59:59' }),
+          transaction({ ticker: 'VALE3', quantity: 5, purchasedAt: '2025-12-31T23:59:59.7' }),
+          transaction({ ticker: 'ITUB4', quantity: 1, purchasedAt: '2026-01-01T00:00' }),
+        ],
+        { until },
+      );
+
+      expect(holdings.map((holding) => holding.ticker)).toEqual(['PETR4', 'VALE3']);
+    });
+
+    it('posição zerada antes da data some, mesmo que tenha sido recomprada depois', () => {
+      const transactions = [
+        transaction({ quantity: 100, purchasedAt: '2025-01-10T10:00:00' }),
+        transaction({ type: TRANSACTION_TYPE.SELL, quantity: 100, purchasedAt: '2025-11-10T10:00:00' }),
+        transaction({ quantity: 30, pricePaid: 20, purchasedAt: '2026-03-10T10:00:00' }),
+      ];
+
+      expect(getHoldingsFromTransactions(transactions, { until })).toEqual([]);
+      expect(getHoldingsFromTransactions(transactions)).toMatchObject([{ quantity: 30, averageCost: 20 }]);
+    });
+
+    it('usa a mesma regra de custo: taxas incluídas, e o custo recomeça quando a posição zera', () => {
+      const [holding] = getHoldingsFromTransactions(
+        [
+          transaction({ quantity: 100, pricePaid: 10, purchasedAt: '2024-01-10T10:00:00' }),
+          transaction({ type: TRANSACTION_TYPE.SELL, quantity: 100, purchasedAt: '2024-06-10T10:00:00' }),
+          transaction({ quantity: 10, pricePaid: 30, fee: 5, purchasedAt: '2025-02-10T10:00:00' }),
+        ],
+        { until },
+      );
+
+      expect(holding).toMatchObject({ quantity: 10, averageCost: 30.5 });
+    });
+  });
+
   it('getAvailableQuantity devolve o saldo do ticker, ou 0 se não houver posição', () => {
     const transactions = [transaction({ quantity: 100 })];
 
     expect(getAvailableQuantity(transactions, 'petr4')).toBe(100);
     expect(getAvailableQuantity(transactions, 'VALE3')).toBe(0);
+  });
+});
+
+describe('sumRealizedByTicker', () => {
+  const sell = (ticker: string, realizedProfit: number, purchasedAt: string) =>
+    transaction({ ticker, type: TRANSACTION_TYPE.SELL, realizedProfit, purchasedAt });
+  const transactions = [
+    sell('PETR4', 100, '2025-12-31T23:59:59'),
+    sell('PETR4', 40, '2026-01-01T00:00:00'),
+    sell('VALE3', -30, '2025-06-01T10:00:00'),
+    transaction({}),
+  ];
+
+  it('sem ano, soma todo o histórico; com ano, só as vendas daquele ano', () => {
+    expect([...sumRealizedByTicker(transactions)]).toEqual([['PETR4', 140], ['VALE3', -30]]);
+    expect([...sumRealizedByTicker(transactions, 2025)]).toEqual([['PETR4', 100], ['VALE3', -30]]);
+    expect([...sumRealizedByTicker(transactions, 2026)]).toEqual([['PETR4', 40]]);
   });
 });

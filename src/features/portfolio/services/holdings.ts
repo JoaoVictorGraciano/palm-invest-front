@@ -34,11 +34,20 @@ export function compareByTimeline(a: Transaction, b: Transaction): number {
  *   remanescente não muda (prática contábil padrão de custo médio).
  * Um ticker cuja quantidade final chega a zero (ou menos) não aparece mais
  * na carteira.
+ *
+ * Com `until` (data de corte local, ex: "2025-12-31T23:59:59"), só entram as
+ * transações até esse instante, inclusive: é a posição naquela data.
  */
-export function getHoldingsFromTransactions(transactions: Transaction[]): AssetHolding[] {
+export function getHoldingsFromTransactions(
+  transactions: Transaction[],
+  { until }: { until?: string } = {},
+): AssetHolding[] {
   const transactionsByTicker = new Map<string, Transaction[]>();
 
   for (const transaction of transactions) {
+    // Até o segundo: uma fração depois de 23:59:59 ainda é do mesmo dia.
+    if (until !== undefined && toInstant(transaction.purchasedAt).slice(0, until.length) > until) continue;
+
     const group = transactionsByTicker.get(transaction.ticker) ?? [];
     group.push(transaction);
     transactionsByTicker.set(transaction.ticker, group);
