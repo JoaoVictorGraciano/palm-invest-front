@@ -2,9 +2,32 @@ import { ASSET_CLASS, isB3AssetClass } from '@/types';
 import { TRANSACTION_TYPE } from '@/features/portfolio/types';
 import type { AssetHolding, Transaction } from '@/features/portfolio/types';
 
+/** Data/hora local com segundos: "2025-03-10T13:00" e "2025-03-10T13:00:00" são o mesmo instante. */
+function toInstant(localDateTime: string): string {
+  return localDateTime.length === 16 ? `${localDateTime}:00` : localDateTime;
+}
+
+function compareText(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+/**
+ * Ordem da linha do tempo, igual à da API (`LinhaDoTempo.ORDEM`): por data
+ * e, no mesmo instante, compra antes de venda; o id desempata o resto.
+ */
+export function compareByTimeline(a: Transaction, b: Transaction): number {
+  const sellLast = (transaction: Transaction) => (transaction.type === TRANSACTION_TYPE.SELL ? 1 : 0);
+
+  return (
+    compareText(toInstant(a.purchasedAt), toInstant(b.purchasedAt)) ||
+    sellLast(a) - sellLast(b) ||
+    a.id.localeCompare(b.id, undefined, { numeric: true })
+  );
+}
+
 /**
  * Agrega as transações por ticker em posições (`AssetHolding`), processando
- * o histórico em ordem cronológica:
+ * o histórico em ordem cronológica (`compareByTimeline`):
  * - Compras recalculam o custo médio ponderado, com as taxas embutidas no
  *   custo (`Σ(quantidade × preço + taxa) / Σ(quantidade)`).
  * - Vendas apenas reduzem a quantidade em estoque; o custo médio da posição
@@ -24,7 +47,7 @@ export function getHoldingsFromTransactions(transactions: Transaction[]): AssetH
   const holdings: AssetHolding[] = [];
 
   for (const [ticker, group] of transactionsByTicker) {
-    const sorted = [...group].sort((a, b) => a.purchasedAt.localeCompare(b.purchasedAt));
+    const sorted = [...group].sort(compareByTimeline);
 
     let quantity = 0;
     let averageCost = 0;

@@ -57,6 +57,38 @@ describe('getHoldingsFromTransactions', () => {
     expect(holdings.map((holding) => holding.ticker)).toEqual(['BTC']);
   });
 
+  describe('compra e venda no mesmo instante (a API lista a mais recente primeiro, então a venda vem antes)', () => {
+    const SAME = '2025-05-10T10:00:00';
+
+    it('a compra conta antes da venda: compra e venda iguais zeram a posição', () => {
+      const holdings = getHoldingsFromTransactions([
+        transaction({ id: '2', type: TRANSACTION_TYPE.SELL, quantity: 100, pricePaid: 12, purchasedAt: SAME }),
+        transaction({ id: '1', quantity: 100, pricePaid: 10, purchasedAt: SAME }),
+      ]);
+
+      expect(holdings).toEqual([]);
+    });
+
+    it('o custo médio usa a compra do mesmo instante antes de reduzir a quantidade', () => {
+      const [holding] = getHoldingsFromTransactions([
+        transaction({ id: '3', type: TRANSACTION_TYPE.SELL, quantity: 100, pricePaid: 30, purchasedAt: SAME }),
+        transaction({ id: '2', quantity: 100, pricePaid: 20, purchasedAt: SAME }),
+        transaction({ id: '1', quantity: 100, pricePaid: 10 }),
+      ]);
+
+      expect(holding).toMatchObject({ quantity: 100, averageCost: 15 });
+    });
+
+    it('é o mesmo instante também quando a API omite os segundos', () => {
+      const holdings = getHoldingsFromTransactions([
+        transaction({ id: '2', type: TRANSACTION_TYPE.SELL, quantity: 100, purchasedAt: '2025-05-10T10:00' }),
+        transaction({ id: '1', quantity: 100, purchasedAt: SAME }),
+      ]);
+
+      expect(holdings).toEqual([]);
+    });
+  });
+
   it('mantém a classe do ativo (FII, ETF, BDR) na posição, como ativo da B3', () => {
     const holdings = getHoldingsFromTransactions([
       transaction({ ticker: 'MXRF11', name: 'MXRF11', assetClass: ASSET_CLASS.FII }),
