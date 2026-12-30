@@ -27,3 +27,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Configuração local do Claude Code (ex.: launch.json do preview)
+.claude/

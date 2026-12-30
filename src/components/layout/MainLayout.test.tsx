@@ -79,3 +79,94 @@ describe('MainLayout', () => {
     expect(logout).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('MainLayout: menu recolhível do celular', () => {
+  function stubMe() {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>(
+        async () => new Response(JSON.stringify({ id: 1, nome: 'Pessoa de Teste', email: 'pessoa@exemplo.test' })),
+      ),
+    );
+  }
+
+  const menuButton = () => screen.getByRole('button', { name: /menu/ });
+  const mobileMenu = () => screen.queryByRole('navigation', { name: 'Menu' });
+
+  it('começa fechado; o botão "Abrir menu" mostra os links, o nome e Sair', async () => {
+    stubMe();
+    renderLayout();
+    const user = userEvent.setup();
+
+    expect(menuButton()).toHaveAccessibleName('Abrir menu');
+    expect(menuButton()).toHaveAttribute('aria-expanded', 'false');
+    expect(mobileMenu()).not.toBeInTheDocument();
+
+    await user.click(menuButton());
+
+    const menu = mobileMenu()!;
+    expect(menuButton()).toHaveAccessibleName('Fechar menu');
+    expect(menuButton()).toHaveAttribute('aria-expanded', 'true');
+    expect(menuButton()).toHaveAttribute('aria-controls', menu.id);
+    expect(within(menu).getAllByRole('link').map((link) => link.textContent)).toEqual([
+      'Início',
+      'Carteira',
+      'Proventos',
+      'Impostos',
+      'Histórico',
+    ]);
+    expect(await within(menu).findByText('Pessoa de Teste')).toBeInTheDocument();
+    expect(within(menu).getByRole('button', { name: 'Sair' })).toBeInTheDocument();
+  });
+
+  it('escolher um link navega e fecha o menu', async () => {
+    stubMe();
+    renderLayout();
+    const user = userEvent.setup();
+
+    await user.click(menuButton());
+    await user.click(within(mobileMenu()!).getByRole('link', { name: 'Impostos' }));
+
+    expect(mobileMenu()).not.toBeInTheDocument();
+    expect(menuButton()).toHaveAttribute('aria-expanded', 'false');
+    // No menu do desktop, o link da página atual fica marcado.
+    expect(screen.getByRole('link', { name: 'Impostos' })).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('Esc fecha o menu e devolve o foco ao botão "Abrir menu"', async () => {
+    stubMe();
+    renderLayout();
+    const user = userEvent.setup();
+
+    await user.click(menuButton());
+    within(mobileMenu()!).getByRole('link', { name: 'Carteira' }).focus();
+    await user.keyboard('{Escape}');
+
+    expect(mobileMenu()).not.toBeInTheDocument();
+    expect(menuButton()).toHaveAccessibleName('Abrir menu');
+    expect(menuButton()).toHaveFocus();
+  });
+
+  it('o botão também fecha o menu', async () => {
+    stubMe();
+    renderLayout();
+    const user = userEvent.setup();
+
+    await user.click(menuButton());
+    await user.click(menuButton());
+
+    expect(mobileMenu()).not.toBeInTheDocument();
+  });
+
+  it('Sair do menu do celular encerra a sessão', async () => {
+    stubMe();
+    const logout = vi.fn();
+    renderLayout({ logout });
+    const user = userEvent.setup();
+
+    await user.click(menuButton());
+    await user.click(within(mobileMenu()!).getByRole('button', { name: 'Sair' }));
+
+    expect(logout).toHaveBeenCalledTimes(1);
+  });
+});
