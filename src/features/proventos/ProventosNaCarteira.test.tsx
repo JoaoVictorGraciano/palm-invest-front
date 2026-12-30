@@ -163,32 +163,27 @@ describe('Carteira: resultado total', () => {
   });
 });
 
-describe('Dashboard: proventos e resultado total', () => {
+describe('Dashboard: proventos e resultado do ano', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date(2026, 10, 18, 12));
   });
 
-  it('mostra os proventos do ano, a rentabilidade com proventos e o resultado total em três partes', async () => {
+  it('mostra a rentabilidade com proventos em "Hoje" e o realizado e os proventos no resultado do ano', async () => {
     const { callsTo } = stubProventosApi({ transactions: TRANSACTIONS, proventos: PROVENTOS, quotes: QUOTES });
 
     renderWithProviders(<HomePage />);
 
-    expect(await screen.findByText('Proventos no ano')).toBeInTheDocument();
+    const result = await screen.findByRole('region', { name: 'Resultado em 2026' });
     expect(new URL(String(callsTo('GET', '/api/proventos/resumo')[0][0])).searchParams.get('ano')).toBe('2026');
     // 2026: JCP de PETR4 (10 − 1,50) + rendimento de HGLG11 (8).
-    await screen.findByText('R$ 16,50');
-    expect(card('Proventos no ano')).toBe('Proventos no anoR$ 16,50Líquido recebido em 2026');
+    await waitFor(() => expect(text(result)).toContain('Proventos líquidosR$ 16,50'));
+    // A venda de VALE3 foi em 2025: não conta no realizado de 2026.
+    expect(text(result)).toContain('Realizado + proventos do anoR$ 16,50Lucro realizadoR$ 0,00');
     expect(card('Lucro em aberto')).toBe('Lucro em abertoR$ 10,00+5,00% sobre o investido');
     // Rentabilidade sobre o investido: só as posições atuais e os proventos delas (21,50).
     expect(card('Rentabilidade com proventos')).toBe(
       'Rentabilidade com proventos+15,75%Em aberto +5,00% + proventos 10,75%',
-    );
-
-    const result = screen.getByRole('region', { name: 'Resultado total' });
-    await waitFor(() => expect(text(result)).toContain('R$ 54,50'));
-    expect(text(result)).toBe(
-      'Resultado totalR$ 54,50Lucro realizadoR$ 20,00Lucro em abertoR$ 10,00ProventosR$ 24,50',
     );
   });
 });

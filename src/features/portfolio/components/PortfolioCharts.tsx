@@ -1,10 +1,9 @@
 import { useMemo } from 'react';
-import { PieChart, Pie, Cell, Tooltip as RechartsTooltip, ResponsiveContainer, BarChart, Bar, XAxis, CartesianGrid, ReferenceLine } from 'recharts';
+import { Cell, Tooltip as RechartsTooltip, ResponsiveContainer, BarChart, Bar, XAxis, CartesianGrid, ReferenceLine } from 'recharts';
+import { CompositionChart } from '@/features/portfolio/components/CompositionChart';
+import { compositionByValue } from '@/features/portfolio/services/composition';
 import type { Portfolio } from '@/types';
 import { formatCurrency } from '@/utils';
-
-// Cores vibrantes para o gráfico de composição (Rosca)
-const COLORS = ['#3b82f6', '#8b5cf6', '#f59e0b', '#ec4899', '#06b6d4', '#10b981'];
 
 interface PortfolioChartsProps {
   portfolio: Portfolio;
@@ -12,12 +11,7 @@ interface PortfolioChartsProps {
 
 export function PortfolioCharts({ portfolio }: PortfolioChartsProps) {
   // 1. Gráfico de Rosca
-  const compositionData = useMemo(() => {
-    return portfolio.assets
-      .map((a) => ({ name: a.ticker, value: a.quantity * a.currentPrice }))
-      .filter((a) => a.value > 0)
-      .sort((a, b) => b.value - a.value);
-  }, [portfolio]);
+  const compositionData = useMemo(() => compositionByValue(portfolio.assets), [portfolio]);
 
   // 2. Gráfico de Barras
   const performanceData = useMemo(() => {
@@ -34,35 +28,7 @@ export function PortfolioCharts({ portfolio }: PortfolioChartsProps) {
   return (
     <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
       {/* CARD 1: Gráfico de Rosca */}
-      <div className="rounded-xl border bg-card p-6 shadow-sm flex flex-col">
-        <h3 className="mb-4 text-lg font-semibold tracking-tight">Composição da Carteira</h3>
-        <div style={{ width: '100%', height: 300 }}>
-          <ResponsiveContainer width="100%" height="100%">
-            <PieChart>
-              <Pie
-                data={compositionData as any}
-                cx="50%"
-                cy="50%"
-                innerRadius={70}
-                outerRadius={90}
-                paddingAngle={5}
-                dataKey="value"
-                stroke="none"
-              >
-                {/* Trocamos 'entry' por '_' para tirar o aviso amarelo do VS Code */}
-                {compositionData.map((_, index) => (
-                  <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                ))}
-              </Pie>
-              <RechartsTooltip 
-                 formatter={(value: any) => [formatCurrency(Number(value)), 'Valor total']}
-                 contentStyle={{ borderRadius: '8px', backgroundColor: '#18181b', border: '1px solid #333', color: '#fff' }}
-                 itemStyle={{ color: '#e4e4e7' }}
-              />
-            </PieChart>
-          </ResponsiveContainer>
-        </div>
-      </div>
+      <CompositionChart title="Composição da Carteira" valueLabel="Valor total" slices={compositionData} />
 
       {/* CARD 2: Gráfico de Barras */}
       <div className="rounded-xl border bg-card p-6 shadow-sm flex flex-col">

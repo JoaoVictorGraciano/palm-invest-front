@@ -3,17 +3,13 @@ import { Button } from '@/components/ui/button';
 import { DashboardSkeleton } from '@/features/home/components/DashboardSkeleton';
 import { DashboardSummaryCards } from '@/features/home/components/DashboardSummaryCards';
 import { PortfolioDistributionChart } from '@/features/home/components/PortfolioDistributionChart';
+import { YearResult } from '@/features/home/components/YearResult';
 import { usePortfolio } from '@/features/portfolio/hooks/usePortfolio';
-import { useRealizedProfitByTicker } from '@/features/portfolio/hooks/useRealizedProfitByTicker';
-import { useProventosResumo } from '@/features/proventos/hooks/useProventos';
 import { useProventosByTicker } from '@/features/proventos/hooks/useProventosByTicker';
 
 export function HomePage() {
   const { portfolio, isLoading, isError, refetch } = usePortfolio();
-  const currentYear = new Date().getFullYear();
   const incomeByTicker = useProventosByTicker();
-  const realizedByTicker = useRealizedProfitByTicker();
-  const { data: resumo } = useProventosResumo(currentYear);
 
   return (
     <section className="mx-auto flex max-w-5xl flex-col gap-6 px-4 py-16">
@@ -40,14 +36,18 @@ export function HomePage() {
 
       {portfolio && !isLoading && (
         <>
-          <DashboardSummaryCards
-            portfolio={portfolio}
-            realizedByTicker={realizedByTicker}
-            incomeByTicker={incomeByTicker}
-            incomeThisYear={resumo?.ano === currentYear ? resumo.totalLiquido : undefined}
-            currentYear={currentYear}
-          />
-          <PortfolioDistributionChart portfolio={portfolio} />
+          <section aria-label="Hoje" className="flex flex-col gap-4">
+            <div className="flex flex-col gap-1">
+              <h2 className="text-lg font-semibold tracking-tight">Hoje</h2>
+              <p className="text-sm text-muted-foreground">
+                Posição e cotações atuais. A rentabilidade conta os proventos de todo o histórico.
+              </p>
+            </div>
+            <DashboardSummaryCards portfolio={portfolio} incomeByTicker={incomeByTicker} />
+            <PortfolioDistributionChart portfolio={portfolio} />
+          </section>
+
+          <YearResult />
         </>
       )}
     </section>
